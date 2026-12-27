@@ -24,17 +24,17 @@ button{font:inherit;font-weight:800;font-size:18px;min-height:52px;border:0;bord
 const $=i=>document.getElementById(i),VUELTAS=600000;
 const store=(mode,f)=>new Promise((ok,no)=>{const o=indexedDB.open('certificados',1);o.onupgradeneeded=()=>o.result.createObjectStore('k');o.onerror=()=>no(o.error);o.onsuccess=()=>{const t=o.result.transaction('k',mode),r=f(t.objectStore('k'));t.oncomplete=()=>{o.result.close();ok(r.result)};t.onerror=()=>no(t.error)}});
 const plain=s=>s.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,' ').trim();
-const load=fetch('app.bin',{cache:'no-cache'}).then(r=>{if(!r.ok)throw Error(r.status);return r.arrayBuffer()});load.catch(()=>{});
+const load=fetch('version.txt?t='+Date.now(),{cache:'no-store'}).then(r=>r.ok?r.text():'').catch(()=>'').then(v=>fetch('app.bin'+(v?'?v='+v.trim():''),{cache:'no-cache'})).then(r=>{if(!r.ok)throw Error(r.status);return r.arrayBuffer()});load.catch(()=>{});
 const make=async(text,salt)=>crypto.subtle.deriveKey({name:'PBKDF2',hash:'SHA-256',salt,iterations:VUELTAS},await crypto.subtle.importKey('raw',new TextEncoder().encode(plain(text)),'PBKDF2',false,['deriveKey']),{name:'AES-GCM',length:256},false,['decrypt']);
 const open=async(key,d)=>{const z=await crypto.subtle.decrypt({name:'AES-GCM',iv:d.slice(16,28)},key,d.slice(28));return new Response(new Blob([z]).stream().pipeThrough(new DecompressionStream('gzip'))).text()};
 const show=html=>{document.open();document.write(html);document.close()};
 const ask=()=>{$('e').hidden=false;$('k').focus()};
 (async()=>{const key=await store('readonly',s=>s.get('k')).catch(()=>null);if(!key)return ask();
- try{const d=await load;let html;try{html=await open(key,d)}catch{await store('readwrite',s=>s.delete('k')).catch(()=>{});return ask()}show(html)}catch{ask();$('m').textContent='No hay conexión. Revisa el internet y vuelve a abrir la página.'}})();
+ try{const d=await load;let html;try{html=await open(key,d)}catch{await store('readwrite',s=>s.delete('k')).catch(()=>{});return ask()}window.CLAVE_GUARDADA=true;show(html)}catch{ask();$('m').textContent='No hay conexión. Revisa el internet y vuelve a abrir la página.'}})();
 $('e').onsubmit=async e=>{e.preventDefault();if(!plain($('k').value)){$('m').textContent='Escribe la clave.';return}
  $('b').disabled=true;$('b').textContent='Abriendo…';$('m').textContent='';let d;
  try{d=await load}catch{$('m').textContent='No hay conexión. Revisa el internet y recarga la página.'}
- if(d)try{const key=await make($('k').value,d.slice(0,16)),html=await open(key,d);if($('q').checked)await store('readwrite',s=>s.put(key,'k')).catch(()=>{});return show(html)}catch(x){$('m').textContent=x?.name==='OperationError'?'Esa clave no es. Revísala y prueba otra vez.':'Este navegador es muy antiguo. Actualízalo o usa Chrome.'}
+ if(d)try{const key=await make($('k').value,d.slice(0,16)),html=await open(key,d);if($('q').checked)await store('readwrite',s=>s.put(key,'k')).then(()=>window.CLAVE_GUARDADA=true).catch(()=>{});return show(html)}catch(x){$('m').textContent=x?.name==='OperationError'?'Esa clave no es. Revísala y prueba otra vez.':'Este navegador es muy antiguo. Actualízalo o usa Chrome.'}
  $('b').disabled=false;$('b').textContent='Entrar'};
 navigator.serviceWorker?.register('sw.js').catch(()=>{});
 }
